@@ -9,6 +9,7 @@ import IssuePhotoPicker from "./IssuePhotoPicker"
 import IssuePhotoEditor from "./IssuePhotoEditor"
 import { MarkupLayer } from "./MarkupLayer"
 import { issueChecklistLabel } from "../../lib/issueChecklist"
+import ImageMetadataDetails from "../ImageMetadataDetails"
 
 const when = (iso:string) => new Date(iso).toLocaleString("en-PH",{timeZone:"Asia/Manila",dateStyle:"medium",timeStyle:"short"})
 
@@ -39,6 +40,7 @@ function SavedIssuePhoto({photo,canEdit,nameOf,onChanged}:{photo:SiteIssuePhoto;
   const {url,failed}=useSignedUrl("issue-photos",photo.path)
   const [height,setHeight]=useState(750)
   const [showHistory,setShowHistory]=useState(false)
+  const [showMetadata,setShowMetadata]=useState(false)
   const [history,setHistory]=useState<IssuePhotoRevision[]>([])
   const [historyLimit,setHistoryLimit]=useState(20)
   const [historyError,setHistoryError]=useState("")
@@ -57,6 +59,7 @@ function SavedIssuePhoto({photo,canEdit,nameOf,onChanged}:{photo:SiteIssuePhoto;
     <p className="text-[11px] text-fg-muted">Uploaded {when(photo.created_at)} · {nameOf(photo.uploaded_by)}<br/>Markup v{photo.version} · {when(photo.updated_at)} · {nameOf(photo.updated_by)}</p>
     <div className="flex flex-wrap gap-2">{canEdit ? <button type="button" className={buttonSecondary+" !px-2 !py-1 !text-xs"} disabled={!url} onClick={()=>setActive({revision:null,edit:true})}>Edit markup</button> : null}<button type="button" className={buttonSecondary+" !px-2 !py-1 !text-xs"} onClick={()=>setShowHistory(!showHistory)}>Photo history</button></div>
     {showHistory ? <div className="max-h-40 overflow-y-auto text-xs"><p className="mb-1 text-fg-muted">Saved versions, newest first</p>{historyError ? <p role="alert">{historyError}</p> : history.map(revision=><button key={revision.version} type="button" disabled={!url} className="block w-full border-t border-line py-2 text-left hover:bg-surface-muted" onClick={()=>setActive({revision,edit:false})}>Version {revision.version} · {when(revision.created_at)} · {nameOf(revision.edited_by)}</button>)}{history.length>=historyLimit ? <button type="button" className="py-2 font-bold text-brand-text" onClick={()=>setHistoryLimit(value=>value+20)}>Load older versions</button> : null}</div> : null}
+    <details onToggle={event=>setShowMetadata(event.currentTarget.open)}><summary className="min-h-6 cursor-pointer text-xs font-bold text-brand-text">Image metadata</summary>{showMetadata ? <ImageMetadataDetails bucket="issue-photos" path={photo.path} showUploadTime={false} /> : null}</details>
     {active && url ? <IssuePhotoEditor key={active.revision?.version ?? `current-${active.edit}`} photos={[{id:photo.id,src:url,annotations:active.revision?.annotations ?? photo.annotations,caption:active.revision?.caption ?? photo.caption}]} readOnly={!active.edit} onClose={()=>setActive(null)} onSave={async([change])=>{if(!change) return;await saveSiteIssuePhoto(photo,change.annotations,change.caption);await onChanged()}} /> : null}
   </li>
 }

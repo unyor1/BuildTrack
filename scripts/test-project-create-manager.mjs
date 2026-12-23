@@ -18,6 +18,7 @@ async function scenario({ selectManager = true, failAssignment = false } = {}) {
       return [states[index], value => { states[index] = typeof value === "function" ? value(states[index]) : value }]
     },
     useEffect(fn) { if (!mounted) effects.push(fn) },
+    useRef(initial) { const [ref] = react.useState({ current: initial }); return ref },
     useCallback: fn => fn,
     useMemo: fn => fn(),
   }
@@ -87,6 +88,9 @@ async function scenario({ selectManager = true, failAssignment = false } = {}) {
     select.props.onChange({ target: { value: manager.id } })
     render()
   }
+  const selectedSite = { location: "Barangay San Antonio, Biñan, Laguna", site_lat: "14.300000", site_lng: "121.100000", site_radius_m: "200" }
+  find(node => node.type?.name === "../../components/SiteLocationEditor").props.onChange(selectedSite)
+  render()
   const submit = async () => {
     find(node => node.type === "form").props.onSubmit({ preventDefault() {} })
     await settle()
@@ -95,6 +99,10 @@ async function scenario({ selectManager = true, failAssignment = false } = {}) {
   await submit()
   assert.equal(writes.length, 1)
   assert.equal(writes[0].operation, "insert")
+  assert.equal(writes[0].patch.location, selectedSite.location)
+  assert.equal(writes[0].patch.site_lat, 14.3)
+  assert.equal(writes[0].patch.site_lng, 121.1)
+  assert.equal(writes[0].patch.site_radius_m, 200)
   if (selectManager) assert.deepEqual(assignments[0], ["project-1", "pm-1", "primary"])
   else assert.equal(assignments.length, 0)
   if (failAssignment) {

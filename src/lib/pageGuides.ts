@@ -448,7 +448,7 @@ const foreman: Record<ForemanPageKey, PageGuide> = {
     title: "Daily progress report",
     purpose: "Record the work done on a date, and each task's progress and photos, all under one report.",
     steps: [
-      "Pick the date, then press Add Task Progress. Filter by blueprint if you need to, and choose one of your assigned tasks (its pin fills in).",
+      "Pick the date, then press Add Task Progress. Choose the blueprint to see only its assigned pins and tasks, then choose a task (its pin fills in).",
       "Describe the work completed on the task. Its last submitted percentage before this date fills in automatically; type the new total completed. For example, increase 15% to 25% after another 10% of work. Add daily notes, issues and manpower as needed.",
       "Under the task, take photos (or upload several, if allowed), annotate them or add captions, and save them to the task.",
       "Press Add Task Progress again for each other task you worked on. All the entries stay on this one report.",

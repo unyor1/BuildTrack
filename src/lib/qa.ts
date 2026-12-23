@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react"
 import { prepareImage } from "./sheetImages"
 import { supabase } from "./supabase"
 import { stampFields, type CaptureSource, type PhotoStamp, type StampFlag } from "./photoStamp"
+import { inheritImageMetadata, imageUploadMetadata, imageEvidenceStamp } from "./imageMetadata"
 import { markupProblem, type IssueMarkup } from "./issueMarkup"
 import { fetchAll } from "./paging"
 import { byColumn, byProject, useLiveReload, type LiveSource } from "./realtime"
@@ -294,7 +295,7 @@ export const QA_CAPTION_LIMIT = 200 // qa_photos.caption check
 // Shrinks a chosen picture once, BEFORE it is shown for markup, so the drawing sits on exactly the pixels that are stored.
 export async function prepareQaPhoto(file: File): Promise<File> {
   const image = await prepareImage(file)
-  return new File([image.blob], `${file.name.replace(/\.[^.]*$/, "") || "photo"}.${image.ext}`, { type: image.blob.type, lastModified: file.lastModified })
+  return inheritImageMetadata(file, new File([image.blob], `${file.name.replace(/\.[^.]*$/, "") || "photo"}.${image.ext}`, { type: image.blob.type, lastModified: file.lastModified }), { width: image.width, height: image.height })
 }
 
 // Stores a picture made by prepareQaPhoto in the private `qa-evidence` bucket inside the project folder and records it with its
@@ -308,7 +309,9 @@ export async function uploadQaPhoto(projectId: string, target: PhotoTarget, phot
   const ext = photo.file.type === "image/webp" ? "webp" : photo.file.type === "image/jpeg" ? "jpg" : "png"
   const folder = target.itemId ? `item-${target.itemId}` : target.inspectionId ? `ir-${target.inspectionId}` : `ncr-${target.defectId}`
   const path = `${projectId}/${folder}/${Date.now()}-${crypto.randomUUID().slice(0, 8)}.${ext}`
-  const stored = await supabase.storage.from("qa-evidence").upload(path, photo.file, { contentType: photo.file.type, upsert: false })
+  const metadata = await imageUploadMetadata(photo.file, { source, stamp })
+  const where = imageEvidenceStamp(metadata, stamp)
+  const stored = await supabase.storage.from("qa-evidence").upload(path, photo.file, { contentType: photo.file.type, upsert: false, metadata })
   if (stored.error) throw new Error(/row-level security|not allowed|403/i.test(stored.error.message) ? "You are not allowed to add photos to this project." : stored.error.message)
   const { error } = await supabase.from("qa_photos").insert({
     project_id: projectId,
@@ -319,7 +322,7 @@ export async function uploadQaPhoto(projectId: string, target: PhotoTarget, phot
     capture_source: source,
     caption: photo.caption?.trim().slice(0, QA_CAPTION_LIMIT) || null,
     ...(annotations.length ? { annotations } : {}),
-    ...stampFields(stamp),
+    ...stampFields(where),
   })
   if (error) {
     await supabase.storage.from("qa-evidence").remove([path])

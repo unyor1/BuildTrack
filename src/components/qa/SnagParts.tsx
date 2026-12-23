@@ -9,6 +9,7 @@ import { useProjectWork } from "../../lib/projectWork"
 import { useSnags, useSnagPhotos, type Snag, type SnagPhoto } from "../../lib/snags"
 import IssuePhotoEditor from "../issues/IssuePhotoEditor"
 import { MarkupLayer } from "../issues/MarkupLayer"
+import ImageMetadataDetails from "../ImageMetadataDetails"
 
 function Thumb({ photo, className }: { photo: SnagPhoto; className: string }) {
   const [height, setHeight] = useState(750)
@@ -36,7 +37,7 @@ export function SnagPhotoStrip({ photos }: { photos: SnagPhoto[] }) {
 function SavedSnagPhoto({ photo, onClose }: { photo: SnagPhoto; onClose: () => void }) {
   const { url, failed } = useSignedUrl("snag-photos", photo.path)
   if (!url) return <Modal title="Report photo" onClose={onClose} footer={<button type="button" className={buttonSecondary} onClick={onClose}>Close</button>}><p>{failed ? "Photo unavailable" : "Loading photo…"}</p></Modal>
-  return <IssuePhotoEditor photos={[{ id: photo.id, src: url, annotations: photo.annotations ?? [], caption: photo.caption || "Reported problem" }]} readOnly onClose={onClose} />
+  return <IssuePhotoEditor photos={[{ id: photo.id, src: url, annotations: photo.annotations ?? [], caption: photo.caption || "Reported problem" }]} readOnly onClose={onClose} metadata={<ImageMetadataDetails bucket="snag-photos" path={photo.path} />} />
 }
 
 const reportedAt = (iso: string) => new Date(iso).toLocaleString("en-PH", { timeZone: "Asia/Manila", day: "numeric", month: "short", hour: "numeric", minute: "2-digit" })

@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react"
 import { workerPhotoProblem } from "../../lib/attendanceModel"
+import { registerCameraImage } from "../../lib/imageMetadata"
 
 type Props = {
   value: File | null
@@ -107,10 +108,11 @@ export default function WorkerCamera({ value, onChange, disabled = false }: Prop
       const context = canvas.getContext("2d")
       if (!context) throw new Error("Camera image could not be created. Please retry.")
       context.drawImage(element, 0, 0, canvas.width, canvas.height)
+      const taken_at = new Date().toISOString()
       const blob = await new Promise<Blob | null>(resolve => canvas.toBlob(resolve, "image/jpeg", 0.85))
       if (request !== generation.current) return
       if (!blob) throw new Error("Camera image could not be created. Please retry.")
-      const photo = new File([blob], `worker-portrait-${Date.now()}.jpg`, { type: "image/jpeg" })
+      const photo = registerCameraImage(new File([blob], `worker-portrait-${Date.now()}.jpg`, { type: "image/jpeg" }), { taken_at }, { width: canvas.width, height: canvas.height })
       const problem = workerPhotoProblem(photo)
       if (problem) throw new Error(problem)
       close()

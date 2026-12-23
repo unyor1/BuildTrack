@@ -22,9 +22,10 @@ type Gesture = { photoId: string; id: string; start: MarkupPoint; last: MarkupPo
 // photo bytes are never changed. Several photos open as a manual slideshow: each keeps its own markup, caption and undo
 // history while you move between them, and Save hands back only the photos that changed. Navigation, zoom and the toolbar
 // follow the blueprint editor (shared canvas maths in lib/canvasView). `title` / `captionLimit` adapt it per evidence type.
-export default function IssuePhotoEditor({ photos, start: startAt = 0, readOnly = false, title, captionLimit = 500, onClose, onSave }: {
+export default function IssuePhotoEditor({ photos, start: startAt = 0, readOnly = false, title, captionLimit = 500, onClose, onSave, metadata }: {
   photos: MarkupPhoto[]; start?: number; readOnly?: boolean; title?: string; captionLimit?: number; onClose: () => void
   onSave?: (changes: MarkupChange[]) => Promise<void> | void
+  metadata?: import("react").ReactNode
 }) {
   const confirm = useConfirm()
   const [index,setIndex] = useState(() => stepPhoto(startAt,0,photos.length))
@@ -392,6 +393,7 @@ export default function IssuePhotoEditor({ photos, start: startAt = 0, readOnly 
         : fullscreen ? <details className="shrink-0 rounded-lg border border-line px-3 py-2"><summary className="cursor-pointer text-sm font-bold">{captionLabel} <span className="ml-2 font-normal text-fg-muted">Edit details</span></summary><label className="mt-2 block text-sm font-bold">{captionLabel}{caption}</label></details>
         : <label className="block shrink-0 text-sm font-bold">{captionLabel}{caption}</label>}
       <p className="shrink-0 text-xs text-fg-muted">Ctrl/⌘ + scroll zooms toward the cursor; plain scrolling moves down the editor. Pan, Space-drag or the middle button moves the photo; pinch with two fingers.{readOnly ? "" : " Keys: V select, H pan, T text, L A R E D shapes; select a mark and drag a square corner to resize (Shift keeps proportions; text always scales). Drag to move, arrow keys nudge, the round handle or [ ] rotates, Del deletes; Ctrl+Z / Ctrl+Shift+Z."}{many ? " Page Up / Page Down change the photo." : ""}</p>
+      {metadata ? <details className="shrink-0 rounded-lg border border-line px-3 py-2"><summary className="cursor-pointer text-sm font-bold">Capture and file details</summary><div className="max-h-64 overflow-y-auto">{metadata}</div></details> : null}
     </div>
   </Modal>
 }

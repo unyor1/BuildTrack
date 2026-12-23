@@ -243,3 +243,4 @@ The current application code takes priority where older prose conflicts with beh
 - `hardware/esp32-as608/README.md`: hardware implementation and verification limits.
 - `docs/paper/chapter-3-methodology-revision.md`: working methodology draft, not a complete current manuscript.
 - `docs/paper/buildtrack-evaluation-questionnaire.md`: draft instrument and pending evaluation details.
+can 

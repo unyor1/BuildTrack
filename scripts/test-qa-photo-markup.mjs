@@ -5,6 +5,7 @@ import { markupProblem } from "../src/lib/issueMarkup.ts"
 import { stampFields } from "../src/lib/photoStamp.ts"
 import { applyMarkupChanges } from "../src/lib/photoEditorModel.ts"
 import { photosOutsideTasks } from "../src/lib/photoGalleryModel.ts"
+import * as imageMetadata from "../src/lib/imageMetadata.ts"
 
 // Inspection / NCR evidence photos use the client's markup editor before upload: the real lib/qa upload, EvidenceStrip,
 // IssuePhotoPicker (prepare mode) and PhotoViewer overlay, each compiled with stubbed imports (no browser, no network).
@@ -18,7 +19,7 @@ globalThis.__markupHooks = {
   useEffect(fn, deps) { const n = cursor++, old = effects[n]; if (!old || !deps || deps.some((value, i) => value !== old.deps?.[i])) pending.push(() => { old?.cleanup?.(); effects[n] = { deps, cleanup: fn() } }) },
   useId: () => "test-id",
 }
-const deps = globalThis.__markupDeps = {}
+const deps = globalThis.__markupDeps = { ...imageMetadata }
 async function compile(file, overrides = {}) {
   const source = readFileSync(new URL(file, import.meta.url), "utf8")
   const ast = ts.createSourceFile(file, source, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX)
@@ -95,7 +96,7 @@ Object.assign(deps, {
   useProjectTeam: () => ({ team: [] }), useAuth: () => ({ profile: { role: authRole } }), useSignedUrl: () => ({ url: "blob:photo", failed: false }),
   useToast: () => ({ success: (...args) => calls.toasts.push(["success", ...args]), error: (...args) => calls.toasts.push(["error", ...args]) }),
   useConfirm: () => async options => { calls.confirms.push(options); return confirmAnswer },
-  errorText: error => error.message, captureStamp: async () => stamp, stampSummary: () => "", photoPreviewBlocked: () => false,
+  errorText: error => error.message, captureStamp: async () => stamp, uploadStamp: async () => ({ taken_at: stamp.taken_at }), stampSummary: () => "", photoPreviewBlocked: () => false,
   QA_CAPTION_LIMIT: 200,
   prepareQaPhoto: async file => { calls.prepare.push(file.name); return new File(["small"], file.name.replace(/\.\w+$/, ".webp"), { type: "image/webp" }) },
   uploadQaPhoto: (...args) => { calls.upload.push(args); return uploadImpl(...args) },
@@ -121,7 +122,7 @@ uploadImpl = async (_project, _target, draft) => { if (draft.caption !== "Joint 
 button("Add 2 photos").props.onClick()
 await settle(); render(EvidenceStrip, stripProps)
 assert.equal(calls.upload.length, 2)
-assert.deepEqual(calls.upload[0].slice(0, 2), ["P", { itemId: "I" }]); assert.deepEqual(calls.upload[0][2].annotations, markup); assert.equal(calls.upload[0][3], stamp, "the stamp from when the photos were chosen is used"); assert.equal(calls.upload[0][4], "upload", "chosen files are recorded as uploads")
+assert.deepEqual(calls.upload[0].slice(0, 2), ["P", { itemId: "I" }]); assert.deepEqual(calls.upload[0][2].annotations, markup); assert.deepEqual(calls.upload[0][3], { taken_at: stamp.taken_at }, "Choosing existing photos records when added without inventing capture GPS"); assert.equal(calls.upload[0][4], "upload", "chosen files are recorded as uploads")
 assert.deepEqual(calls.toasts.at(-1), ["success", "Photo added"]); assert.equal(calls.changed, 1)
 picker = find(node => node.type?.name === "IssuePhotoPicker")
 assert.equal(picker.props.photos.length, 1, "only the failed photo stays in the dialog")

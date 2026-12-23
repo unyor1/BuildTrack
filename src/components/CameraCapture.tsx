@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react"
 import Modal from "./Modal"
 import { buttonPrimary, buttonSecondary } from "./ui/PageParts"
 import { captureStamp, type PhotoStamp } from "../lib/photoStamp"
+import { registerCameraImage } from "../lib/imageMetadata"
 
 // A real video frame is the only photo input; there is no file/gallery fallback. The time and position are read at the shutter.
 // Used for daily progress reports and, when the Super Admin turns photo uploads off, for every field evidence photo.
@@ -61,7 +62,8 @@ export default function CameraCapture({ onCapture, onClose, title = "Take a dail
       if (run !== generation.current) return
       if (!blob) throw new Error("Could not capture the camera image. Retry.")
       release()
-      onCapture(new File([blob], `${fileName}-${Date.now()}.jpg`, { type: "image/jpeg" }), stamp)
+      const file = registerCameraImage(new File([blob], `${fileName}-${Date.now()}.jpg`, { type: "image/jpeg" }), stamp, { width: canvas.width, height: canvas.height })
+      onCapture(file, stamp)
     } catch (problem) { if (run === generation.current) setError(problem instanceof Error ? problem.message : "Photo capture failed. Retry.") }
     finally { capturing.current = false; setBusy(false) }
   }

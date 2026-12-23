@@ -1,7 +1,8 @@
-import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react"
+import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react"
 import { AdminButton, PageIntro } from "./AdminShell"
 import type { AdminPageProps } from "./types"
 import Modal from "../../components/Modal"
+import SiteLocationEditor from "../../components/SiteLocationEditor"
 import ProjectCard, { type CardPerson } from "../../components/ProjectCard"
 import ProjectAccessDialog from "./ProjectAccessDialog"
 import ProjectManagersDialog from "./ProjectManagersDialog"
@@ -114,6 +115,8 @@ export default function ProjectManagement({ onNavigate }: AdminPageProps) {
   const [peopleError, setPeopleError] = useState("")
   const [peopleLoading, setPeopleLoading] = useState(true)
   const [form, setForm] = useState<Form | null>(null)
+  const [locating, setLocating] = useState(false)
+  const locationRequest = useRef(0)
   const [createdProjectId, setCreatedProjectId] = useState<string | null>(null)
   const [errors, setErrors] = useState<FieldErrors>({})
   const [formError, setFormError] = useState("")
@@ -182,7 +185,15 @@ export default function ProjectManagement({ onNavigate }: AdminPageProps) {
   }, [projects, query, statusFilter, sort, scope])
   const counts = useMemo(() => scopeCounts(projects, bin.projects.length), [projects, bin.projects.length])
 
+  const closeForm = () => {
+    locationRequest.current++
+    setLocating(false)
+    setForm(null)
+  }
+
   const openForm = (project?: Project) => {
+    locationRequest.current++
+    setLocating(false)
     setErrors({})
     setFormError("")
     setCreatedProjectId(null)
@@ -212,7 +223,7 @@ export default function ProjectManagement({ onNavigate }: AdminPageProps) {
 
   const saveProject = async (event: FormEvent) => {
     event.preventDefault()
-    if (!form || busy) return
+    if (!form || busy || locating) return
     const found = validate(form)
     setErrors(found)
     if (Object.keys(found).length) return
@@ -268,7 +279,7 @@ export default function ProjectManagement({ onNavigate }: AdminPageProps) {
         }
       }
       setMessage({ text: form.id ? "Project updated." : form.primary_manager_id ? "Project created and primary Project Manager assigned." : "Project created. Assign its primary Project Manager so they can build the project team.", ok: true })
-      setForm(null)
+      closeForm()
       setCreatedProjectId(null)
       await Promise.all([reload(), loadPeople(), reloadManagers()])
     } catch {
@@ -308,11 +319,23 @@ export default function ProjectManagement({ onNavigate }: AdminPageProps) {
 
   // Fills the site coordinates from the phone or laptop the admin is using, standing on the site.
   const fillFromHere = async () => {
-    if (!form) return
-    const here = await captureStamp(10_000)
-    if (here.lat === undefined || here.lng === undefined) return toast.error("Could not read your location", "Allow location access for this site, or type the coordinates.")
-    setForm({ ...form, site_lat: here.lat.toFixed(6), site_lng: here.lng.toFixed(6) })
-    toast.success("Location filled in", `Accuracy about ${Math.round(here.accuracy_m ?? 0)} m. Save the project to keep it.`)
+    if (!form || busy || locating) return
+    const requestId = ++locationRequest.current
+    setLocating(true)
+    try {
+      const here = await captureStamp(10_000)
+      if (requestId !== locationRequest.current) return
+      if (here.lat === undefined || here.lng === undefined) return toast.error("Could not read your location", "Allow location access, search for an address, or choose the site on the map.")
+      const site_lat = here.lat.toFixed(6)
+      const site_lng = here.lng.toFixed(6)
+      setForm(current => current ? { ...current, site_lat, site_lng } : null)
+      setErrors(current => ({ ...current, site_lat: undefined }))
+      toast.success("Site pin updated", `Accuracy about ${Math.round(here.accuracy_m ?? 0)} m. Check the pin before saving.`)
+    } catch {
+      if (requestId === locationRequest.current) toast.error("Could not read your location", "Choose the site on the map instead.")
+    } finally {
+      if (requestId === locationRequest.current) setLocating(false)
+    }
   }
 
   const errorText = (key: keyof Form) => (errors[key] ? <span className="mt-1 block text-xs font-normal text-danger-fg">{errors[key]}</span> : null)
@@ -404,7 +427,7 @@ export default function ProjectManagement({ onNavigate }: AdminPageProps) {
       {removing ? <RemoveProjectModal project={removing} onClose={() => setRemoving(null)} onDone={() => { setRemoving(null); void bin.reload(); void reload(); void loadPeople() }} /> : null}
 
       {form ? (
-        <Modal title={form.id ? `Edit ${form.code || "project"}` : "New project"} size="lg" onClose={() => { if (!busy) setForm(null) }}>
+        <Modal title={form.id ? `Edit ${form.code || "project"}` : "New project"} size="lg" onClose={() => { if (!busy) closeForm() }}>
           <form className="space-y-4" noValidate onSubmit={(event) => void saveProject(event)}>
             {formError ? <p role="alert" className="rounded-lg bg-danger-soft px-3 py-2 text-sm text-danger-fg">{formError}</p> : null}
             <fieldset className="space-y-3 rounded-xl border border-line p-3">
@@ -421,18 +444,11 @@ export default function ProjectManagement({ onNavigate }: AdminPageProps) {
                   {errorText("name")}
                 </label>
               </div>
-              <div className="grid gap-3 sm:grid-cols-2">
-                <label className="block text-sm font-semibold">
-                  Client
-                  <input className={field} placeholder="William Brothers Manila" value={form.client_name} onChange={(e) => setForm({ ...form, client_name: e.target.value })} />
-                  {errorText("client_name")}
-                </label>
-                <label className="block text-sm font-semibold">
-                  Location
-                  <input className={field} value={form.location} onChange={(e) => setForm({ ...form, location: e.target.value })} />
-                  {errorText("location")}
-                </label>
-              </div>
+              <label className="block text-sm font-semibold">
+                Client
+                <input className={field} placeholder="William Brothers Manila" value={form.client_name} onChange={(e) => setForm({ ...form, client_name: e.target.value })} />
+                {errorText("client_name")}
+              </label>
               <label className="block text-sm font-semibold">
                 Description
                 <textarea className={field} rows={2} value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })} />
@@ -498,28 +514,32 @@ export default function ProjectManagement({ onNavigate }: AdminPageProps) {
               </div>
             </fieldset>
 
-            <fieldset className="space-y-2 rounded-xl border border-line p-3">
-              <legend className={legend}>Site location (optional)</legend>
-              <p className="text-xs text-fg-muted">Photos taken on site are compared with this point and radius and marked "At the site" or "Away from site". They are never blocked.</p>
-              <div className="grid gap-3 sm:grid-cols-3">
-                <label className="block text-sm font-semibold">Latitude<input className={field} inputMode="decimal" value={form.site_lat} onChange={(e) => setForm({ ...form, site_lat: e.target.value })} placeholder="14.676000" /></label>
-                <label className="block text-sm font-semibold">Longitude<input className={field} inputMode="decimal" value={form.site_lng} onChange={(e) => setForm({ ...form, site_lng: e.target.value })} placeholder="120.983000" /></label>
-                <label className="block text-sm font-semibold">Radius (metres)<input className={field} inputMode="numeric" value={form.site_radius_m} onChange={(e) => setForm({ ...form, site_radius_m: e.target.value })} /></label>
-              </div>
-              {errorText("site_lat")}
-              {errorText("site_radius_m")}
-              <button type="button" className="min-h-8 text-sm font-bold text-brand-text hover:underline" onClick={() => void fillFromHere()}>Use my current location</button>
-            </fieldset>
+            <SiteLocationEditor
+              value={form}
+              errors={errors}
+              disabled={busy}
+              locating={locating}
+              onUseCurrentLocation={() => void fillFromHere()}
+              onChange={patch => {
+                setForm(current => current ? { ...current, ...patch } : null)
+                setErrors(current => {
+                  const next = { ...current }
+                  for (const key of Object.keys(patch) as Array<keyof typeof patch>) delete next[key]
+                  if ("site_lng" in patch) delete next.site_lat
+                  return next
+                })
+              }}
+            />
 
             <div className="flex flex-col-reverse gap-2 border-t border-line pt-3 sm:flex-row sm:items-center sm:justify-between">
               {form.id ? (
-                <button type="button" className={buttonSecondary} onClick={() => { openAccess(form.id!); setForm(null) }}>
+                <button type="button" className={buttonSecondary} onClick={() => { openAccess(form.id!); closeForm() }}>
                   {canEditTeam ? "Team & access" : "View team"}
                 </button>
               ) : <span className="hidden sm:block" />}
               <div className="flex flex-col-reverse gap-2 sm:flex-row">
-                <button type="button" className={buttonSecondary} disabled={busy} onClick={() => setForm(null)}>Cancel</button>
-                <button type="submit" className={buttonPrimary} disabled={busy}>{busy ? "Saving..." : form.id ? "Save changes" : createdProjectId ? "Retry save" : "Create project"}</button>
+                <button type="button" className={buttonSecondary} disabled={busy} onClick={closeForm}>Cancel</button>
+                <button type="submit" className={buttonPrimary} disabled={busy || locating}>{busy ? "Saving..." : form.id ? "Save changes" : createdProjectId ? "Retry save" : "Create project"}</button>
               </div>
             </div>
           </form>

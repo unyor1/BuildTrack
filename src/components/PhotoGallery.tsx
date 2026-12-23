@@ -85,7 +85,7 @@ export function PhotoGrid({ photos, bucket, loading = false, emptyHint, onRemove
                 {variant === "details" ? <span className="grid gap-2 border-t border-line pt-2 text-xs" style={{ gridTemplateColumns: "repeat(auto-fit,minmax(min(100%,9rem),1fr))" }}>
                   <span className="min-w-0"><span className="block font-semibold text-fg-muted">Uploaded</span>{photoTime(photo.created_at)}</span>
                   <span className="min-w-0"><span className="block font-semibold text-fg-muted">Uploaded by</span><span className="break-words">{photo.uploaderName || "Team member"}</span></span>
-                  <span className="min-w-0"><span className="block font-semibold text-fg-muted">Captured</span>{photoTime(photo.taken_at)}</span>
+                  <span className="min-w-0"><span className="block font-semibold text-fg-muted">Recorded time</span>{photoTime(photo.taken_at)}</span>
                   <span className="min-w-0"><span className="block font-semibold text-fg-muted">Evidence</span>{photo.qa_attempt_id ? "Correction submission" : "Original submission"}</span>
                   {photo.work?.title ? <span className="min-w-0"><span className="block font-semibold text-fg-muted">Work pin</span><span className="break-words">{photo.work.title}</span></span> : null}
                 </span> : <span className="block text-xs text-fg-muted">{formatStamp(photo.created_at)}</span>}

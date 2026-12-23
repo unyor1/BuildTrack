@@ -18,7 +18,7 @@ const itemState = (item: WorkItemOption) => (item.review_status === "verified" ?
 
 const wholeNumber = (text: string) => (text === "" ? null : Number(text))
 const fieldClass = `${inputClass} mt-1 min-h-10`
-// Each task worked on that day, all under one report. Blueprint, pin and task narrow from left to right. The blueprint is only a filter: the entry links
+// Each task worked on that day, all under one report. Choose a blueprint before its pins or tasks. The blueprint is only a filter: the entry links
 // the pin, and a chosen pin shows its blueprint. Choosing a task still fills in its pin. The rows follow the card's own width, which depends on what sits
 // beside the form, not the screen's. The choices are the Foreman's assigned work (the
 // database checks this again) plus what the report already links. A record of the day only: QA, completion and official progress stay with the task.
@@ -32,7 +32,7 @@ export function TaskProgressEditor({ value, pins, items, userId, sheetTitle, rea
   const [sheetFilter, setSheetFilter] = useState<Record<string, string>>({})
   const change = (index: number, patch: Partial<ReportEntry>) => onChange(value.map((row, i) => i === index ? { ...row, ...patch } : row))
   const mine = pins.filter(pin => pin.category !== "note" && pin.assigned_to === userId)
-  const pinLabel = (pin: Pin) => [pin.title, sheetTitle(pin.blueprint_id), pin.status === "verified" ? "Completed" : ""].filter(Boolean).join(" · ")
+  const pinLabel = (pin: Pin) => [pin.title, pin.status === "verified" ? "Completed" : ""].filter(Boolean).join(" · ")
   const remove = async (entry: ReportEntry) => {
     if (entry.pin_id && !(await confirm({ title: "Remove this task entry?", message: "Its progress details are removed when you save. Photos already saved stay on this report.", confirmLabel: "Remove entry", tone: "danger" }))) return
     onChange(value.filter(row => row.id !== entry.id))
@@ -47,7 +47,7 @@ export function TaskProgressEditor({ value, pins, items, userId, sheetTitle, rea
       const choices = pin && !mine.includes(pin) ? [...mine, pin] : mine
       const sheet = pin?.blueprint_id || sheetFilter[row.id] || ""
       const sheetIds = [...new Set(choices.map(option => option.blueprint_id))]
-      const onSheet = choices.filter(option => !sheet || option.blueprint_id === sheet)
+      const onSheet = choices.filter(option => option.blueprint_id === sheet)
       const previous = progressHistory.get(reportProgressKey(row))
       const pickWork = (work: ReportWork) => change(index, { ...work, percent: sameWork(row, work) ? row.percent : progressHistory.get(reportProgressKey(work))?.percent ?? null })
       const pickSheet = (id: string) => { setSheetFilter(current => ({ ...current, [row.id]: id })); if (pin && pin.blueprint_id !== id) pickWork({ pin_id: "", item_id: null }) }
@@ -62,31 +62,24 @@ export function TaskProgressEditor({ value, pins, items, userId, sheetTitle, rea
         </div>
         <div className="grid gap-3 @xl:grid-cols-3">
           <label className="block text-sm font-semibold">Blueprint<select disabled={readOnly || disabled || !sheetIds.length} className={fieldClass} value={sheet} onChange={e => pickSheet(e.target.value)}>
-            <option value="">All blueprints</option>
+            <option value="">Choose the blueprint</option>
             {sheetIds.map(id => <option key={id} value={id}>{sheetTitle(id) ?? "Other plan"}</option>)}
           </select></label>
-          <label className="block text-sm font-semibold">Linked pin *<select disabled={readOnly || disabled} className={fieldClass} value={row.pin_id} onChange={e => pickWork({ pin_id: e.target.value, item_id: null })}>
-            <option value="">Choose the pin</option>
+          <label className="block text-sm font-semibold">Linked pin *<select disabled={readOnly || disabled || !sheet} className={fieldClass} value={row.pin_id} onChange={e => pickWork({ pin_id: e.target.value, item_id: null })}>
+            <option value="">{sheet ? "Choose the pin" : "Choose a blueprint first"}</option>
             {onSheet.map(option => <option key={option.id} value={option.id}>{pinLabel(option)}</option>)}
             {row.pin_id && !pin ? <option value={row.pin_id}>Pin unavailable</option> : null}
           </select></label>
           <label className="block text-sm font-semibold">Task *<select disabled={readOnly || disabled || !groups.length} className={fieldClass} value={row.item_id ?? ""} onChange={e => pickTask(e.target.value)}>
-            <option value="">{row.pin_id && !groups.length ? "No tasks on this pin" : groups.length ? "Choose the task" : sheet ? "No tasks on this blueprint" : "No assigned tasks"}</option>
+            <option value="">{row.pin_id && !groups.length ? "No tasks on this pin" : groups.length ? "Choose the task" : sheet ? "No tasks on this blueprint" : "Choose a blueprint first"}</option>
             {groups.map(group => <optgroup key={group.pin.id} label={group.pin.title}>{group.tasks.map(item => <option key={item.id} value={item.id} disabled={taken({ pin_id: item.pin_id, item_id: item.id })}>{item.text}{itemState(item)}</option>)}</optgroup>)}
             {row.item_id && !items.some(item => item.id === row.item_id) ? <option value={row.item_id}>Task unavailable</option> : null}
           </select></label>
         </div>
         <label className="block text-sm font-semibold">Work completed on this report date *<textarea rows={3} maxLength={ENTRY_TEXT_LIMIT} disabled={readOnly || disabled} className={fieldClass} placeholder="e.g. Poured slab B (north) and completed the formwork for column C4." value={row.work_done} onChange={e => change(index, { work_done: e.target.value })} /></label>
-        <div className="grid gap-3 @md:grid-cols-2">
-          <label className="block text-sm font-semibold">Percentage completed *<input type="text" inputMode="numeric" pattern="[0-9]*" maxLength={3} placeholder="0 to 100" aria-describedby={readOnly ? undefined : `progress-help-${row.id}`} disabled={readOnly || disabled} className={fieldClass} value={row.percent ?? ""} onChange={e => { if (/^\d{0,3}$/.test(e.target.value)) change(index, { percent: wholeNumber(e.target.value) }) }} />
-            {!readOnly ? <span id={`progress-help-${row.id}`} className="mt-1 block text-xs font-normal text-fg-muted">{previous ? `Last reported: ${previous.percent}% on ${reportDateLong(previous.date)}. Update this to the new total completed (0–100%).` : "Type the total completed so far (0–100%)."}</span> : null}
-          </label>
-          <label className="block text-sm font-semibold">Manpower<input type="number" min={0} max={5000} step={1} inputMode="numeric" placeholder="Workers on this task" disabled={readOnly || disabled} className={fieldClass} value={row.manpower ?? ""} onChange={e => change(index, { manpower: wholeNumber(e.target.value) })} /></label>
-        </div>
-        <div className="grid gap-3 @md:grid-cols-2">
-          <label className="block text-sm font-semibold">Daily notes<textarea rows={2} maxLength={ENTRY_TEXT_LIMIT} disabled={readOnly || disabled} className={fieldClass} value={row.notes} onChange={e => change(index, { notes: e.target.value })} /></label>
-          <label className="block text-sm font-semibold">Issues<textarea rows={2} maxLength={ENTRY_TEXT_LIMIT} disabled={readOnly || disabled} className={fieldClass} value={row.issues} onChange={e => change(index, { issues: e.target.value })} /></label>
-        </div>
+        <label className="block text-sm font-semibold">Percentage completed *<input type="text" inputMode="numeric" pattern="[0-9]*" maxLength={3} placeholder="0 to 100" aria-describedby={readOnly ? undefined : `progress-help-${row.id}`} disabled={readOnly || disabled} className={fieldClass} value={row.percent ?? ""} onChange={e => { if (/^\d{0,3}$/.test(e.target.value)) change(index, { percent: wholeNumber(e.target.value) }) }} />
+          {!readOnly ? <span id={`progress-help-${row.id}`} className="mt-1 block text-xs font-normal text-fg-muted">{previous ? `Last reported: ${previous.percent}% on ${reportDateLong(previous.date)}. Update this to the new total completed (0–100%).` : "Type the total completed so far (0–100%)."}</span> : null}
+        </label>
         {problems[row.id] ? <p role="alert" className="text-xs text-danger-fg">{problems[row.id]}</p> : null}
         <div className="border-t border-line pt-3">{photos(row)}</div>
       </article>

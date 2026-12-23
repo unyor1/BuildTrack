@@ -1,5 +1,6 @@
 import type { Profile } from "./auth"
 import { supabase } from "./supabase"
+import { inheritImageMetadata, imageUploadMetadata } from "./imageMetadata"
 
 // ---- Profile completeness ----
 export type CompletenessItem = { key: string; label: string; done: boolean }
@@ -38,7 +39,7 @@ async function squareBlob(file: File): Promise<Blob> {
   bitmap.close?.()
   const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, "image/webp", 0.88))
   if (!blob) throw new Error("Could not prepare the picture.")
-  return blob
+  return inheritImageMetadata(file, blob, { width: canvas.width, height: canvas.height })
 }
 
 export function validateAvatarFile(file: File | null | undefined): string {
@@ -55,7 +56,7 @@ export async function uploadAvatar(userId: string, file: File): Promise<string> 
   if (problem) throw new Error(problem)
   const blob = await squareBlob(file)
   const path = `${userId}/avatar-${Date.now()}.webp`
-  const { error } = await supabase.storage.from("avatars").upload(path, blob, { contentType: "image/webp", upsert: false })
+  const { error } = await supabase.storage.from("avatars").upload(path, blob, { contentType: "image/webp", upsert: false, metadata: await imageUploadMetadata(blob, { includeLocation: false }) })
   if (error) throw new Error(error.message)
   const url = supabase.storage.from("avatars").getPublicUrl(path).data.publicUrl
   const { error: saveError } = await supabase.from("profiles").update({ avatar_url: url }).eq("id", userId)

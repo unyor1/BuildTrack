@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from "react"
 import { stampFields } from "./photoStamp"
+import { imageUploadMetadata, imageEvidenceStamp } from "./imageMetadata"
 import { MAX_ATTEMPTS, PAUSE_RETRY_SECONDS, backoffSeconds, kindLabel, sendOrder, summarizeQueue, verdictFor, type QueueItem, type QueueKind } from "./offlineModel"
 import { saveReportArgs, type ReportSave } from "./reportFormat"
 import { supabase } from "./supabase"
@@ -89,9 +90,11 @@ async function send(item: QueueItem): Promise<Failure> {
       return error ? { message: error.message, code: error.code } : null
     }
     if (item.kind === "pin_photo") {
-      const upload = await supabase.storage.from("pin-photos").upload(p.path, p.blob as Blob, { contentType: "image/jpeg", upsert: false })
+      const metadata = await imageUploadMetadata(p.blob as Blob, { source: p.source, stamp: p.stamp, inherited: p.metadata })
+      const where = imageEvidenceStamp(metadata, p.stamp)
+      const upload = await supabase.storage.from("pin-photos").upload(p.path, p.blob as Blob, { contentType: "image/jpeg", upsert: false, metadata })
       if (upload.error && !/already exists|duplicate/i.test(upload.error.message)) return { message: upload.error.message }
-        const { error } = await supabase.from("pin_photos").insert({ pin_id: p.pinId, project_id: p.projectId, path: p.path, ...(p.source ? { capture_source: p.source } : {}), ...(p.itemId ? { checklist_item_id: p.itemId } : {}), ...(p.attemptId ? { qa_attempt_id: p.attemptId } : {}), ...(p.caption ? { caption: p.caption } : {}), ...(Array.isArray(p.annotations) && p.annotations.length ? { annotations: p.annotations } : {}), ...stampFields(p.stamp) })
+        const { error } = await supabase.from("pin_photos").insert({ pin_id: p.pinId, project_id: p.projectId, path: p.path, ...(p.source ? { capture_source: p.source } : {}), ...(p.itemId ? { checklist_item_id: p.itemId } : {}), ...(p.attemptId ? { qa_attempt_id: p.attemptId } : {}), ...(p.caption ? { caption: p.caption } : {}), ...(Array.isArray(p.annotations) && p.annotations.length ? { annotations: p.annotations } : {}), ...stampFields(where) })
       if (error) {
         if (error.code !== "23505") await supabase.storage.from("pin-photos").remove([p.path])
         return { message: error.message, code: error.code }
