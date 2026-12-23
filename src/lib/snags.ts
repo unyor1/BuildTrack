@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react"
 import { issuePhotoProblem, markupProblem, type IssueMarkup } from "./issueMarkup"
 import { supabase } from "./supabase"
+import { imageUploadMetadata } from "./imageMetadata"
 import { fetchAll } from "./paging"
 import { byColumn, byProject, useLiveReload, usePeriodicReload } from "./realtime"
 import type { DefectCategory, QaSeverity, SnagStatus, Trade, Urgency } from "./qaModel"
@@ -89,7 +90,7 @@ export async function uploadSnagPhoto(projectId: string, snagId: string, file: F
   if (problem) throw new Error(problem)
   const ext = file.type === "image/jpeg" ? "jpg" : file.type === "image/png" ? "png" : "webp"
   const path = `${projectId}/${snagId}/${crypto.randomUUID()}.${ext}`
-  const stored = await supabase.storage.from("snag-photos").upload(path, file, { contentType: file.type, upsert: false })
+  const stored = await supabase.storage.from("snag-photos").upload(path, file, { contentType: file.type, upsert: false, metadata: await imageUploadMetadata(file) })
   if (stored.error) throw new Error(/row-level security|not allowed|403/i.test(stored.error.message) ? "This photo could not be added to the report." : stored.error.message)
   const { error } = await supabase.from("snag_photos").insert({ snag_id: snagId, project_id: projectId, path, caption, annotations })
   if (error) {

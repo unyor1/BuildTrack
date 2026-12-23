@@ -1,6 +1,7 @@
 import assert from "node:assert/strict"
 import { readFileSync } from "node:fs"
 import ts from "typescript"
+import "../src/lib/imageMetadata.ts"
 
 const moduleUrl = source => "data:text/javascript;base64," + Buffer.from(source).toString("base64")
 const hooks = moduleUrl("export const useState=(...a)=>globalThis.__cameraHooks.useState(...a);export const useRef=(...a)=>globalThis.__cameraHooks.useRef(...a);export const useEffect=(...a)=>globalThis.__cameraHooks.useEffect(...a);export const useCallback=fn=>fn;")
@@ -8,7 +9,7 @@ async function compile(file, replacements = {}) {
   let source = ts.transpileModule(readFileSync(new URL(file, import.meta.url), "utf8"), {
     compilerOptions: { jsx: ts.JsxEmit.ReactJSX, module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022 },
   }).outputText
-  for (const [name, path] of Object.entries({ react: hooks, "react/jsx-runtime": import.meta.resolve("react/jsx-runtime"), ...replacements })) {
+  for (const [name, path] of Object.entries({ react: hooks, "react/jsx-runtime": import.meta.resolve("react/jsx-runtime"), "../lib/imageMetadata": new URL("../src/lib/imageMetadata.ts", import.meta.url).href, "../../lib/imageMetadata": new URL("../src/lib/imageMetadata.ts", import.meta.url).href, ...replacements })) {
     source = source.replaceAll(`from "${name}"`, `from ${JSON.stringify(path)}`)
   }
   return import(moduleUrl(source))
@@ -239,6 +240,8 @@ assert.equal(uploads[0].bucket, "worker-photos")
 assert.equal(uploads[0].file, firstPhoto)
 assert.match(uploads[0].path, /^project\/worker-id\/.+\.jpg$/)
 assert.equal(uploads[0].options.upsert, false)
+assert.equal(uploads[0].options.metadata.buildtrack.source, "camera")
+assert.equal(uploads[0].options.metadata.buildtrack.latitude, null, "Worker profile photos do not add location tracking")
 assert.ok(writes.some(write => write.value.photo_path === uploads[0].path))
 assert.equal(writes[0].value.first_name, "Camera")
 assert.equal(writes[0].value.last_name, "Worker")

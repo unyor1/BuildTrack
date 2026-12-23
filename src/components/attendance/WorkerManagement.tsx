@@ -1,5 +1,6 @@
 import { useState, type FormEvent } from "react"
 import { supabase } from "../../lib/supabase"
+import { imageUploadMetadata } from "../../lib/imageMetadata"
 import {
   attendanceDay,
   workerPhotoProblem,
@@ -131,7 +132,7 @@ function AdminWorkerManagement({
         const path = `${projectId}/${worker.id}/${crypto.randomUUID()}.${extension}`
         const { error: uploadError } = await supabase.storage
           .from("worker-photos")
-          .upload(path, photo, { upsert: false, contentType: photo.type })
+          .upload(path, photo, { upsert: false, contentType: photo.type, metadata: await imageUploadMetadata(photo, { includeLocation: false }) })
         if (uploadError)
           throw new Error(
             "Worker saved, but the profile photo could not be uploaded. Please retry.",

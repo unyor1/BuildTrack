@@ -4,6 +4,7 @@ import { sanitizeFormat, type TextFormat } from "./textFormat"
 import type { Discipline } from "./projects"
 import type { BlueprintType, ClassifiedType } from "./blueprintTypes"
 import { supabase } from "./supabase"
+import { inheritImageMetadata, imageUploadMetadata } from "./imageMetadata"
 import type { StampFlag } from "./photoStamp"
 import type { IssueMarkup } from "./issueMarkup"
 import { fetchAll } from "./paging"
@@ -617,7 +618,9 @@ export async function compressPhoto(file: File): Promise<Blob> {
   canvas.width = Math.round(bitmap.width * ratio)
   canvas.height = Math.round(bitmap.height * ratio)
   canvas.getContext("2d")?.drawImage(bitmap, 0, 0, canvas.width, canvas.height)
-  return canvasToBlob(canvas, "image/jpeg", 0.82)
+  const blob = await canvasToBlob(canvas, "image/jpeg", 0.82)
+  bitmap.close?.()
+  return inheritImageMetadata(file, blob, { width: canvas.width, height: canvas.height })
 }
 
 // 360 px wide WebP for the left sheet strip.
@@ -633,7 +636,9 @@ async function makeThumbnail(source: Blob): Promise<Blob | null> {
     context.fillStyle = "#ffffff"
     context.fillRect(0, 0, canvas.width, canvas.height)
     context.drawImage(bitmap, 0, 0, canvas.width, canvas.height)
-    return await canvasToBlob(canvas, "image/webp", 0.8)
+    const blob = await canvasToBlob(canvas, "image/webp", 0.8)
+    bitmap.close?.()
+    return inheritImageMetadata(source, blob, { width: canvas.width, height: canvas.height })
   } catch {
     return null // a missing thumbnail only means the strip falls back to the preview
   }
@@ -707,12 +712,13 @@ export async function uploadBlueprintRevision(input: UploadInput, onStep: (messa
 
   try {
     onStep("Uploading the file...")
-    const original = await supabase.storage.from("blueprints").upload(filePath, input.file, { contentType: input.file.type, upsert: false })
+    const original = await supabase.storage.from("blueprints").upload(filePath, input.file, { contentType: input.file.type, upsert: false, metadata: await imageUploadMetadata(input.file) })
     if (original.error) throw new Error(original.error.message)
     uploaded.push(filePath)
     if (preview.blob) {
       onStep("Uploading the preview...")
-      const copy = await supabase.storage.from("blueprints").upload(previewPath, preview.blob, { contentType: preview.blob.type, upsert: false })
+      inheritImageMetadata(input.file, preview.blob, { width: preview.width, height: preview.height })
+      const copy = await supabase.storage.from("blueprints").upload(previewPath, preview.blob, { contentType: preview.blob.type, upsert: false, metadata: await imageUploadMetadata(preview.blob, { source: "derived" }) })
       if (copy.error) throw new Error(copy.error.message)
       uploaded.push(previewPath)
     }
@@ -721,7 +727,7 @@ export async function uploadBlueprintRevision(input: UploadInput, onStep: (messa
     const thumb = await makeThumbnail(preview.blob ?? input.file)
     if (thumb) {
       const candidate = `${input.projectId}/${blueprintId}/${stamp}-thumb.webp`
-      const sent = await supabase.storage.from("blueprints").upload(candidate, thumb, { contentType: "image/webp", upsert: false })
+      const sent = await supabase.storage.from("blueprints").upload(candidate, thumb, { contentType: "image/webp", upsert: false, metadata: await imageUploadMetadata(thumb, { source: "derived" }) })
       if (!sent.error) {
         thumbPath = candidate
         uploaded.push(candidate)

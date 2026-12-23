@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from "react"
 import { prepareImage } from "./sheetImages"
 import { supabase } from "./supabase"
+import { imageUploadMetadata } from "./imageMetadata"
 import type { IdType } from "./identityModel"
 
 export * from "./identityModel"
@@ -48,7 +49,7 @@ export function useMyVerifications(userId: string | null) {
 export async function uploadIdentityPhoto(userId: string, kind: "front" | "back" | "selfie", file: File): Promise<string> {
   const image = await prepareImage(file)
   const path = `${userId}/pending/${kind}-${Date.now()}-${crypto.randomUUID().slice(0, 8)}.${image.ext}`
-  const { error } = await supabase.storage.from("identity-docs").upload(path, image.blob, { contentType: image.blob.type, upsert: false })
+  const { error } = await supabase.storage.from("identity-docs").upload(path, image.blob, { contentType: image.blob.type, upsert: false, metadata: await imageUploadMetadata(image.blob, { includeLocation: false }) })
   if (error) throw new Error(/row-level security|not allowed|403/i.test(error.message) ? "The photo could not be saved. Please try again." : error.message)
   return path
 }

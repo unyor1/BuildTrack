@@ -65,15 +65,15 @@ export function stampLabel(photo: StampedPhoto): StampLabel | null {
     case "at_site":
       return { text: "At the site", tone: "good", detail: `Taken at the project site${photo.distance_m !== null ? ` (${metres(photo.distance_m)} from its centre)` : ""}.` }
     case "away_from_site":
-      return { text: `Away from site${photo.distance_m !== null ? ` · ${metres(photo.distance_m)}` : ""}`, tone: "warn", detail: "The phone's position was outside the project site when this photo was added. It still counts as evidence." }
+      return { text: `Away from site${photo.distance_m !== null ? ` · ${metres(photo.distance_m)}` : ""}`, tone: "warn", detail: "The photo's recorded capture position was outside the project site. It still counts as evidence." }
     case "no_site_set":
       return { text: "Location saved", tone: "muted", detail: "A position was saved, but the project has no site location yet, so it cannot be checked." }
     case "no_location":
-      return { text: "No location", tone: "warn", detail: "No position was sent (location blocked or unavailable), so this photo cannot be placed on the site." }
+      return { text: "No location", tone: "warn", detail: "No capture position was recorded in the image or available from the camera, so this photo cannot be placed on the site." }
     case "clock_ahead":
-      return { text: "Phone clock ahead", tone: "bad", detail: "The phone's time was in the future when this photo was added, so its time cannot be trusted." }
+      return { text: "Phone clock ahead", tone: "bad", detail: "The recorded photo time was in the future when this image was added, so its time cannot be trusted." }
     case "old_photo":
-      return { text: "Old photo", tone: "bad", detail: "The phone's time says this picture is more than 3 days older than its upload." }
+      return { text: "Old photo", tone: "bad", detail: "The recorded photo time says this picture is more than 3 days older than its upload." }
     default:
       return null
   }
@@ -118,3 +118,7 @@ export function captureStamp(timeoutMs = 6000): Promise<PhotoStamp> {
     )
   })
 }
+
+// Choosing an existing file is not taking a new photo. Its original time/GPS is
+// read separately from EXIF; this records only when the file was added.
+export const uploadStamp = (): Promise<PhotoStamp> => Promise.resolve({ taken_at: new Date().toISOString() })

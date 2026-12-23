@@ -1,0 +1,33 @@
+.bt-site-map {
+  background: #e5e9e3;
+  color: #17171a;
+  font-family: inherit;
+}
+
+.bt-site-map .leaflet-control-attribution {
+  background: rgba(255, 255, 255, 0.95);
+  color: #333;
+  font-size: 10px;
+}
+
+.bt-site-map .leaflet-control-attribution a {
+  color: #6e1767;
+  text-decoration: underline;
+}
+
+.bt-site-map .leaflet-control-zoom a {
+  color: #17171a;
+  background: white;
+}
+
+.bt-site-map .bt-site-pin {
+  border: 0;
+  background: transparent;
+  filter: drop-shadow(0 3px 3px rgba(0, 0, 0, 0.3));
+}
+
+.bt-site-map .bt-site-pin:focus-visible {
+  outline: 3px solid #9e1f93;
+  outline-offset: 3px;
+  border-radius: 12px;
+}

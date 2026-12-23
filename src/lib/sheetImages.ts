@@ -1,4 +1,5 @@
 import { supabase } from "./supabase"
+import { inheritImageMetadata, imageUploadMetadata } from "./imageMetadata"
 
 // Pictures dropped onto a sheet (site snaps, vendor specs, logos). They are shrunk in the browser first, so a 12 MB phone photo
 // becomes a ~300 KB WebP, then stored in the private `blueprints` bucket inside the project folder.
@@ -41,14 +42,14 @@ export async function prepareImage(file: File): Promise<PreparedImage> {
   const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, "image/webp", 0.86))
   if (!blob) throw new Error("Could not prepare the picture.")
   const ext = blob.type === "image/webp" ? "webp" : blob.type === "image/jpeg" ? "jpg" : "png"
-  return { blob, width, height, ext }
+  return { blob: inheritImageMetadata(file, blob, { width, height }), width, height, ext }
 }
 
 // Returns the storage path. The database re-checks that it sits inside the project folder.
 export async function uploadSheetImage(projectId: string, blueprintId: string, image: PreparedImage): Promise<string> {
   const random = crypto.randomUUID().slice(0, 8)
   const path = `${projectId}/${blueprintId}/img-${Date.now()}-${random}.${image.ext}`
-  const { error } = await supabase.storage.from("blueprints").upload(path, image.blob, { contentType: image.blob.type, upsert: false })
+  const { error } = await supabase.storage.from("blueprints").upload(path, image.blob, { contentType: image.blob.type, upsert: false, metadata: await imageUploadMetadata(image.blob) })
   if (error) throw new Error(/row-level security|not allowed|403/i.test(error.message) ? "You are not allowed to add pictures to this project." : error.message)
   return path
 }

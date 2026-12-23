@@ -19,6 +19,7 @@ const replacements = {
   react: url("export const useState=(...args)=>globalThis.__adminProfilesHooks.useState(...args)"),
   "react/jsx-runtime": import.meta.resolve("react/jsx-runtime"),
   "../../lib/supabase": url("export const supabase=globalThis.__adminProfilesDB"),
+  "../../lib/imageMetadata": new URL("../src/lib/imageMetadata.ts", import.meta.url).href,
   "../../lib/attendanceModel": new URL("../src/lib/attendanceModel.ts", import.meta.url).href,
   "../../lib/workerRegistrationModel": new URL("../src/lib/workerRegistrationModel.ts", import.meta.url).href,
   "./BiometricAdminGuard": url("export default function Guard({children}){return children}"),

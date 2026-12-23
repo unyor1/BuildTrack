@@ -8,7 +8,8 @@ import { useEvidencePhotos } from "../lib/dailyPhotos"
 import { photosOutsideTasks } from "../lib/photoGalleryModel"
 import { saveDailyReportCapture, type ReportCapture } from "../lib/dailyReportCapture"
 import { usePhotoPolicy } from "../lib/photoPolicy"
-import { captureStamp, type CaptureSource, type PhotoStamp } from "../lib/photoStamp"
+import { uploadStamp, type CaptureSource, type PhotoStamp } from "../lib/photoStamp"
+import { inheritImageMetadata } from "../lib/imageMetadata"
 import { compressPhoto } from "../lib/blueprints"
 import { supabase } from "../lib/supabase"
 import { useToast } from "../lib/toast"
@@ -77,13 +78,13 @@ export default function DailyReportPhotos({ projectId, evidence, editable = fals
     if (!files.length || policy.allowUpload !== true || working.current) return
     working.current = true; setBusy(true); setCaptureError("")
     const problems = files.length > room ? [`${files.length - room} not added: one report can hold ${MAX_PHOTOS} photos.`] : []
-    const stamp = captureStamp()
+    const stamp = uploadStamp()
     const added: Array<{ file: File; stamp: PhotoStamp; source: CaptureSource }> = []
     for (const file of files.slice(0, Math.max(room, 0))) {
       try {
         if (!file.type.startsWith("image/")) throw new Error("Not a photo")
         const blob = await compressPhoto(file)
-        added.push({ file: new File([blob], `daily-report-${Date.now()}.jpg`, { type: "image/jpeg" }), stamp: await stamp, source: "upload" })
+        added.push({ file: inheritImageMetadata(blob, new File([blob], `daily-report-${Date.now()}.jpg`, { type: "image/jpeg" })), stamp: await stamp, source: "upload" })
       } catch { problems.push(`${file.name} could not be read. Choose a JPEG, PNG or WebP photo.`) }
     }
     if (added.length) keep(added)

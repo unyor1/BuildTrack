@@ -9,7 +9,8 @@ import { progressPercent, taskProgress } from "../../lib/taskProgress"
 import { previousTaskProgress, reportDateLong, reportProgressKey, type DailyReport } from "../../lib/reportFormat"
 import { addDays, manilaToday } from "../../lib/progress"
 import { usePinQa } from "../../lib/pinQa"
-import { captureStamp, stampFields, stampSummary, photoEligible, photoPreviewBlocked, type CaptureSource, type PhotoStamp } from "../../lib/photoStamp"
+import { uploadStamp, stampFields, stampSummary, photoEligible, photoPreviewBlocked, type CaptureSource, type PhotoStamp } from "../../lib/photoStamp"
+import { inheritImageMetadata, imageUploadMetadata, imageEvidenceStamp } from "../../lib/imageMetadata"
 import { usePhotoPolicy } from "../../lib/photoPolicy"
 import CameraCapture from "../CameraCapture"
 import MarkupUploadDialog, { type UploadOutcome } from "../issues/MarkupUploadDialog"
@@ -309,7 +310,7 @@ function Thumb({ photo, onRemove }: { photo: PinPhoto; onRemove?: () => void }) 
 export async function preparePinPhoto(file: File): Promise<File> {
   if (!file.type.startsWith("image/")) throw new Error("not an image")
   const blob = await compressPhoto(file)
-  return new File([blob], `${file.name.replace(/\.[^.]*$/, "") || "photo"}.jpg`, { type: "image/jpeg", lastModified: file.lastModified })
+  return inheritImageMetadata(blob, new File([blob], `${file.name.replace(/\.[^.]*$/, "") || "photo"}.jpg`, { type: "image/jpeg", lastModified: file.lastModified }))
 }
 
 // Uploads one prepared photo of a pin (optionally for one checklist item / correction) with its caption and markup. Without
@@ -323,16 +324,18 @@ function usePinPhotoUpload(pin: Pin, checklistItemId: string | undefined, attemp
     const path = `${pin.project_id}/${pin.id}/${crypto.randomUUID()}.jpg`
     const caption = draft.caption.trim().slice(0, 200)
     const extra = { ...(caption ? { caption } : {}), ...(draft.annotations.length ? { annotations: draft.annotations } : {}) }
+    const metadata = await imageUploadMetadata(draft.file, { source, stamp })
+    const where = imageEvidenceStamp(metadata, stamp)
     const keepOffline = async (): Promise<UploadOutcome> => {
       if (!profile) throw new Error("You are signed out.")
-      await enqueue({ userId: profile.id, kind: "pin_photo", label: pin.title, payload: { projectId: pin.project_id, pinId: pin.id, itemId: checklistItemId ?? null, attemptId: attemptId ?? null, path, blob: draft.file, stamp, source, ...extra } })
+      await enqueue({ userId: profile.id, kind: "pin_photo", label: pin.title, payload: { projectId: pin.project_id, pinId: pin.id, itemId: checklistItemId ?? null, attemptId: attemptId ?? null, path, blob: draft.file, stamp: where, source, metadata, ...extra } })
       return "queued"
     }
     if (!navigator.onLine) return keepOffline()
-    const upload = await supabase.storage.from("pin-photos").upload(path, draft.file, { contentType: "image/jpeg", upsert: false })
+    const upload = await supabase.storage.from("pin-photos").upload(path, draft.file, { contentType: "image/jpeg", upsert: false, metadata })
     if (upload.error && isNetworkProblem(upload.error)) return keepOffline()
     if (upload.error) throw new Error(upload.error.message)
-    const { error } = await supabase.from("pin_photos").insert({ pin_id: pin.id, project_id: pin.project_id, path, capture_source: source, ...itemLink, ...stampFields(stamp), ...extra })
+    const { error } = await supabase.from("pin_photos").insert({ pin_id: pin.id, project_id: pin.project_id, path, capture_source: source, ...itemLink, ...stampFields(where), ...extra })
     if (error) {
       await supabase.storage.from("pin-photos").remove([path])
       throw new Error(dbMessage(error))
@@ -341,8 +344,8 @@ function usePinPhotoUpload(pin: Pin, checklistItemId: string | undefined, attemp
   }
 }
 
-// Chosen photos open the markup dialog; the phone's time and position are taken when they are chosen, or at the shutter of the
-// in-app camera (checked by the database). While the Super Admin has turned photo uploads off, only the camera is offered and a
+// Chosen photos open the markup dialog; original capture metadata is retained per file. The in-app camera records time/GPS at
+// its shutter (checked by the database). While the Super Admin has turned photo uploads off, only the camera is offered and a
 // photo away from the project site is refused here first (usePhotoPolicy) and again by the database.
 function usePinPhotoDialog(pin: Pin, checklistItemId: string | undefined, label: string, onAdded: () => Promise<void> | void, attemptId?: string | null) {
   const toast = useToast()
@@ -353,7 +356,7 @@ function usePinPhotoDialog(pin: Pin, checklistItemId: string | undefined, label:
   const choose = (files: FileList | null) => {
     const list = Array.from(files ?? [])
     if (!list.length || policy.allowUpload !== true) return
-    setChosen({ files: list, source: "upload", stamp: captureStamp() })
+    setChosen({ files: list, source: "upload", stamp: uploadStamp() })
   }
   const captured = (file: File, stamp: PhotoStamp) => {
     setCameraOpen(false)

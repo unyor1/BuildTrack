@@ -1,6 +1,7 @@
 import assert from "node:assert/strict"
 import { readFileSync } from "node:fs"
 import ts from "typescript"
+import * as imageMetadata from "../src/lib/imageMetadata.ts"
 
 const moduleUrl = source => "data:text/javascript;base64," + Buffer.from(source).toString("base64")
 let slots = [], effects = [], pending = [], cursor = 0, tree, docs = [], uploads = [], done = [], closed = 0, failPage = null, deferredRead = null, deferredUpload = null
@@ -10,7 +11,7 @@ globalThis.__uploadHooks = {
   useEffect(fn, deps) { const n = cursor++, old = effects[n]; if (!old || deps.some((value, i) => value !== old.deps[i])) pending.push(() => { old?.cleanup?.(); effects[n] = { deps, cleanup: fn() } }) },
   useId: () => "upload-form",
 }
-const deps = globalThis.__uploadDeps = {}
+const deps = globalThis.__uploadDeps = { ...imageMetadata }
 deps.supabase = {}
 async function compile(file, nativePdf = false) {
   const source = readFileSync(new URL(file, import.meta.url), "utf8")

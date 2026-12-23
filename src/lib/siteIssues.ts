@@ -3,6 +3,7 @@ import { supabase } from "./supabase"
 import { fetchAll } from "./paging"
 import { byColumn, byProject, useLiveReload } from "./realtime"
 import { issuePhotoProblem, markupProblem, type IssueMarkup } from "./issueMarkup"
+import { imageUploadMetadata } from "./imageMetadata"
 
 export type SiteIssueReport = { id: string; pin_id: string; project_id: string; checklist_item_id: string | null; checklist_name: string | null; description: string; severity: string; raised_by: string | null; created_at: string }
 export type SiteIssuePhoto = { id: string; report_id: string; project_id: string; path: string; caption: string; annotations: IssueMarkup[]; version: number; uploaded_by: string | null; updated_by: string | null; created_at: string; updated_at: string }
@@ -64,7 +65,7 @@ async function uploadDrafts(projectId:string,pinId:string,drafts:IssuePhotoDraft
       if(problem) throw new Error(problem)
       const ext=draft.file.type === "image/jpeg" ? "jpg" : draft.file.type === "image/png" ? "png" : "webp"
       const path=`${projectId}/${pinId}/${crypto.randomUUID()}.${ext}`
-      const {error}=await supabase.storage.from("issue-photos").upload(path,draft.file,{contentType:draft.file.type,upsert:false})
+      const {error}=await supabase.storage.from("issue-photos").upload(path,draft.file,{contentType:draft.file.type,upsert:false,metadata:await imageUploadMetadata(draft.file)})
       if(error) throw new Error(error.message)
       uploaded.push(path);payload.push({path,caption:draft.caption,annotations:draft.annotations})
     }

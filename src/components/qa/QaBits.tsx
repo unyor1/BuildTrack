@@ -9,7 +9,7 @@ import type { IssuePhotoDraft } from "../../lib/siteIssues"
 import { useConfirm } from "../../lib/confirm"
 import { errorText, useToast } from "../../lib/toast"
 import { buttonPrimary, buttonSecondary } from "../ui/PageParts"
-import { captureStamp, stampSummary, photoPreviewBlocked, type CaptureSource, type PhotoStamp } from "../../lib/photoStamp"
+import { uploadStamp, stampSummary, photoPreviewBlocked, type CaptureSource, type PhotoStamp } from "../../lib/photoStamp"
 import { usePhotoPolicy } from "../../lib/photoPolicy"
 import CameraCapture from "../CameraCapture"
 import { useAuth } from "../../lib/auth"
@@ -116,7 +116,7 @@ export function EvidenceStrip({
     const list = Array.from(files ?? [])
     if (input.current) input.current.value = ""
     if (!canAdd || busy || preparing || drafts || !list.length || cameraOnly) return
-    void prepareDrafts(list, "upload", captureStamp()) // the phone's time and (if allowed) position when chosen, checked against the site by the database
+    void prepareDrafts(list, "upload", uploadStamp()) // Original capture metadata is preserved per file during preparation.
   }
   const captured = (file: File, where: PhotoStamp) => {
     setCameraOpen(false)
@@ -170,7 +170,7 @@ export function EvidenceStrip({
     if (!canAdd || !drafts?.length || busy || preparing) return
     setBusy(true)
     setDraftError("")
-    const where = await (stamp.current ?? captureStamp())
+    const where = await (stamp.current ?? uploadStamp())
     const failed: IssuePhotoDraft[] = []
     let reason = ""
     for (const draft of drafts) {
